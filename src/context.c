@@ -22,7 +22,12 @@ void context_setup(context_t *c, context_func_t func, long arg1, void *arg2,
 
     // put initial arguments onto the stack and leave room for the return value
     // from context_thread_initial_func (which calls passed func)
-    c->c_rsp = kstack + kstacksz;
+    // x86-64 ABI: rsp must be 16-byte aligned *before* a call, i.e.
+    // rsp % 16 == 8 on entry to a function. We enter
+    // __context_thread_initial_func with a push+ret (or a jump), not a
+    // call, so align the top down to 16 and subtract 8 ourselves.
+    // Otherwise libc (printf etc.) can crash on SSE instructions.
+    c->c_rsp = (void *) ((((unsigned long) kstack + kstacksz) & ~0xFUL) - 8);
     c->c_rdx = arg2;
     c->c_rsi = arg1;
     c->c_rdi = func;

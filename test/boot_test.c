@@ -1,14 +1,20 @@
 #include "kthread.h"
 #include "proc.h"
 #include "sched.h"
+#include "buddy_allocator.h"
 #include <stdio.h>
+
+// declared by hand: <stdlib.h> would clash with our pid_t in util/ktypes.h
+void *malloc(unsigned long size);
+void free(void *ptr);
+int strcmp(const char *s1, const char *s2);
 
 const int NUM_INITS = 6;
 
 typedef void (*init_func_t)();
 init_func_t init_funcs[] = {
     mem_init,
-    slab_init,
+    buddy_init, // was slab_init; buddy_init calls slab_init itself
     proc_init,
     kthread_init,
     sched_init,

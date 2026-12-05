@@ -50,10 +50,11 @@ void initproc_finish()
 
 proc_t *proc_create(const char *name)
 {
-    proc_t *new_proc = slab_obj_alloc(proc_allocator);
+    proc_t *new_proc = buddy_obj_alloc(sizeof(proc_t));
     new_proc->p_pid = next_pid;
     next_pid++;
-    strncpy(new_proc->p_name, name, strlen(name));
+    strncpy(new_proc->p_name, name, MAX_STRING_LEN - 1);
+    new_proc->p_name[MAX_STRING_LEN - 1] = '\0';
 
     list_init(&new_proc->p_threads);
 
@@ -91,7 +92,7 @@ void proc_destroy(proc_t *proc)
     } else {
         list_remove_link(&proc_list, &proc->p_list_link);
     }
-    slab_obj_free(proc_allocator, proc);
+    buddy_obj_free(sizeof(proc_t), proc);
 }
 
 void proc_cleanup()

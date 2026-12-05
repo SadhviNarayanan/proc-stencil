@@ -1,57 +1,50 @@
 CC = gcc
-FLAGS = -Og -g -Wall -fsanitize=address
-LIBFLAGS = -c
+# -fno-pie -no-pie : context.c's assembly uses absolute addresses (and HW5 needs it)
+# -fcommon         : globals are defined in headers (needed on GCC >= 10)
+FLAGS = -Og -g -Wall -fsanitize=address -fno-pie -no-pie -fcommon
+# keep GCC from turning the loops in our memset/memcpy into calls to themselves
+STRFLAGS = -fno-tree-loop-distribute-patterns
 INCLUDE = -I. -Iinclude
 
-# DEVS = mem disk cpu
-DEVS = mem
-UTILS = spinlock list string
-ALLOCS = slaballocator
-LIBS = proc kthread context sched
-ALL = $(DEVS) $(UTILS) $(ALLOCS) $(LIBS)
+SRCS = sys/mem/mem.c sys/disk/disk.c \
+       util/spinlock.c util/list.c util/string.c \
+       src/slab_allocator.c src/buddy_allocator.c \
+       src/proc.c src/kthread.c src/context.c src/sched.c \
+       src/svfs.c src/vnode.c src/mobj.c src/namev.c
 
-# DEVOBJS = bin/mem.o bin/disk.o bin/cpu.o
-DEVOBJS = bin/mem.o
-UTILOBJS = bin/spinlock.o bin/list.o bin/string.o
-ALLOCOBJS = bin/slab_allocator.o
-LIBOBJS = bin/proc.o bin/kthread.o bin/context.o bin/sched.o
-ALLOBJS = $(DEVOBJS) $(UTILOBJS) $(ALLOCOBJS) $(LIBOBJS)
+OBJS = $(patsubst %.c,bin/%.o,$(SRCS))
 
-mem:
-	$(CC) $(FLAGS) $(LIBFLAGS) $(INCLUDE) sys/mem/mem.c -o bin/mem.o
+all: boottest forktest multithreadtest
 
-spinlock:
-	$(CC) $(FLAGS) $(LIBFLAGS) $(INCLUDE) util/spinlock.c -o bin/spinlock.o
+bin/util/string.o: util/string.c
+	@mkdir -p $(dir $@)
+	$(CC) $(FLAGS) $(STRFLAGS) $(INCLUDE) -c $< -o $@
 
-list:
-	$(CC) $(FLAGS) $(LIBFLAGS) $(INCLUDE) util/list.c -o bin/list.o
+bin/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(FLAGS) $(INCLUDE) -c $< -o $@
 
-string:
-	$(CC) $(FLAGS) $(LIBFLAGS) $(INCLUDE) util/string.c -o bin/string.o
+boottest: $(OBJS)
+	$(CC) $(FLAGS) $(INCLUDE) $(OBJS) test/boot_test.c -o bin/boot_test
 
-slaballocator:
-	$(CC) $(FLAGS) $(LIBFLAGS) $(INCLUDE) src/slab_allocator.c -o bin/slab_allocator.o
+forktest: $(OBJS)
+	$(CC) $(FLAGS) $(INCLUDE) $(OBJS) test/fork_test.c -o bin/fork_test
 
-proc: $(UTILS) $(ALLOCS)
-	$(CC) $(FLAGS) $(LIBFLAGS) $(INCLUDE)  $(UTILOBJS) $(ALLOCOBJS) src/proc.c -o bin/proc.o
+multithreadtest: $(OBJS)
+	$(CC) $(FLAGS) $(INCLUDE) $(OBJS) test/multithread_test.c -o bin/multithread_test
 
-kthread: $(UTILS) $(ALLOCS)
-	$(CC) $(FLAGS) $(LIBFLAGS) $(INCLUDE) $(UTILOBJS) $(ALLOCOBJS) src/kthread.c -o bin/kthread.o
+# disk image tools (from fs_maker)
+empty-iso:
+	dd if=/dev/zero bs=4096 count=161 > sys/empty-fs.iso
 
-context: $(UTILS) $(ALLOCS)
-	$(CC) $(FLAGS) $(LIBFLAGS) $(INCLUDE) $(UTILOBJS) $(ALLOCOBJS) src/context.c -o bin/context.o
+fs-maker: src/fs-maker.c include/svfs.h
+	@mkdir -p bin
+	$(CC) -std=c99 -Wall $(INCLUDE) src/fs-maker.c -o bin/fs-maker
 
-sched: $(UTILS) $(ALLOCS)
-	$(CC) $(FLAGS) $(LIBFLAGS) $(INCLUDE) $(UTILOBJS) $(ALLOCOBJS) src/sched.c -o bin/sched.o
-
-boottest: $(ALL)
-	$(CC) $(FLAGS) $(INCLUDE) $(ALLOBJS) test/boot_test.c -o bin/boot_test
-
-forktest: $(ALL)
-	$(CC) $(FLAGS) $(INCLUDE) $(ALLOBJS) test/fork_test.c -o bin/fork_test
-
-multithreadtest: $(ALL)
-	$(CC) $(FLAGS) $(INCLUDE) $(ALLOBJS) test/multithread_test.c -o bin/multithread_test
+fs: empty-iso fs-maker
+	./bin/fs-maker
 
 clean:
-	rm -f bin/*
+	rm -rf bin
+
+.PHONY: all boottest forktest multithreadtest empty-iso fs-maker fs clean

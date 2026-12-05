@@ -9,7 +9,7 @@ void *free_ptr;
 
 // for allocators... in mm you will extend this naive implementation!
 typedef struct slab_allocator {
-    int objsize;
+    long objsize;
 } slab_allocator_t;
 
 void slab_init();

@@ -2,6 +2,7 @@
 
 #include "dirent.h"
 #include "slab_allocator.h"
+#include "buddy_allocator.h"
 #include "sys/disk/disk.h"
 
 fs_ops_t svfs_fsops = { .fs_init = svfs_init,
@@ -76,7 +77,7 @@ void svfs_init() {
 
     // Create the root vnode (/). We set its inode number and mode, then
     // svfs_read_vnode loads the rest of its inode from disk.
-    svfs_node_t *root_node = (svfs_node_t *) slab_obj_alloc(svfs_vnode_allocator);
+    svfs_node_t *root_node = (svfs_node_t *) buddy_obj_alloc(sizeof(svfs_node_t));
     root_node->vnode.vn_ops = &svfs_dir_vops;
     root_node->inode.svi_number = svfs.svfs_super.svs_root_inode;
     root_node->dirtied_inode = 0;
@@ -455,7 +456,7 @@ long svfs_mknod(vnode_t *dir, const char *name, long namelen, vnode_t **out) {
     if (ino == -1) return -1;
 
     // 3. Set up the new inode.
-    svfs_node_t *node = slab_obj_alloc(*fs->vnode_allocator);
+    svfs_node_t *node = buddy_obj_alloc(sizeof(svfs_node_t));
     node->inode.svi_un.svi_size = 0;
     node->inode.svi_number = ino;
     node->inode.svi_count = 1;
@@ -577,7 +578,7 @@ long svfs_mkdir(vnode_t *dir, const char *name, long namelen, vnode_t **out) {
     if (ino == -1) return -1;
 
     // 3. Set up the new inode.
-    svfs_node_t *node = slab_obj_alloc(*fs->vnode_allocator);
+    svfs_node_t *node = buddy_obj_alloc(sizeof(svfs_node_t));
     node->inode.svi_un.svi_size = 0;
     node->inode.svi_number = ino;
     node->inode.svi_count = 1;
@@ -743,11 +744,11 @@ long svfs_lookup(vnode_t *dir, const char *name, long namelen, vnode_t **out) {
     fs_t *fs = dir->vn_fs;
 
     // Make room for the vnode we might find.
-    svfs_node_t *node = slab_obj_alloc(*fs->vnode_allocator);
+    svfs_node_t *node = buddy_obj_alloc(sizeof(svfs_node_t));
 
     // Search the directory. If the name is there, node gets filled in.
     if (svfs_find_dirent((svfs_node_t *) dir, name, namelen, node) < 0) {
-        slab_obj_free(*fs->vnode_allocator, node);   // not found
+        buddy_obj_free(sizeof(svfs_node_t), node);   // not found
         return -1;
     }
 
@@ -759,7 +760,7 @@ long svfs_lookup(vnode_t *dir, const char *name, long namelen, vnode_t **out) {
         svfs_node_t *existing = (svfs_node_t *) l->parent;
         if (existing->inode.svi_number == node->inode.svi_number) {
             spinlock_unlock(&fs->vnode_list_mutex);
-            slab_obj_free(*fs->vnode_allocator, node);
+            buddy_obj_free(sizeof(svfs_node_t), node);
             *out = &existing->vnode;
             return 0;
         }

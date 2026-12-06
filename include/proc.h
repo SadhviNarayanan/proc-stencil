@@ -13,6 +13,13 @@
 
 #define PROC_MAX_COUNT 4096
 
+// where the shell lives
+#define SHELL_PATH "/shell"
+// from: objdump -d bin/shell | grep "<main>:"
+// #define SHELL_MAIN_ADDR 0x10001367 
+#define SHELL_TMP_FILE "/tmp/shell_from_disk.so" // --> had to look online for this
+
+
 /* Process states */
 typedef enum
 {
@@ -118,5 +125,11 @@ void proc_kill(proc_t *proc, long status);
  * direct children of the idle process
  */
 void proc_kill_all(void);
+
+/*
+ * Loads the shell binary from the file system into memory and returns a
+ * pointer to its main function, which the init process can run
+ */
+kthread_func_t proc_shell_start();
 
 #endif // __PROC_H__

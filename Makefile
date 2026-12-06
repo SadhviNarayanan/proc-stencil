@@ -25,13 +25,19 @@ bin/%.o: %.c
 	$(CC) $(FLAGS) $(INCLUDE) -c $< -o $@
 
 boottest: $(OBJS)
-	$(CC) $(FLAGS) $(INCLUDE) $(OBJS) test/boot_test.c -o bin/boot_test
+	$(CC) $(FLAGS) $(INCLUDE) $(OBJS) test/boot_test.c -o bin/boot_test -ldl
 
 forktest: $(OBJS)
-	$(CC) $(FLAGS) $(INCLUDE) $(OBJS) test/fork_test.c -o bin/fork_test
+	$(CC) $(FLAGS) $(INCLUDE) $(OBJS) test/fork_test.c -o bin/fork_test -ldl
 
 multithreadtest: $(OBJS)
-	$(CC) $(FLAGS) $(INCLUDE) $(OBJS) test/multithread_test.c -o bin/multithread_test
+	$(CC) $(FLAGS) $(INCLUDE) $(OBJS) test/multithread_test.c -o bin/multithread_test -ldl
+
+loadshell: $(OBJS)
+	$(CC) $(FLAGS) $(INCLUDE) $(OBJS) test/load_shell.c -o bin/load_shell -ldl
+
+shelltest: $(OBJS)
+	$(CC) $(FLAGS) -z execstack $(INCLUDE) $(OBJS) test/shell_test.c -o bin/shell_test -ldl
 
 # disk image tools (from fs_maker)
 empty-iso:

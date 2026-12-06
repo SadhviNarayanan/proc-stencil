@@ -1,4 +1,8 @@
 #include "proc.h"
+#include "vfs.h"
+#include "vnode.h"
+#include <stdio.h>
+#include <dlfcn.h>    // dlsym, to find libc's functions for the shell --> had to look online for this
 
 proc_t *curproc;
 
@@ -165,4 +169,52 @@ void proc_kill_all()
     }
 
     spinlock_unlock(&proc_list_lock);
+}
+
+/*
+ * Loads shell binary from the file system into memory and returns a
+ * pointer to its main function, which the init process can run
+ */
+kthread_func_t proc_shell_start()
+{
+    // find the shell by following its path through the file system
+    vnode_t *file;
+    if (namev_open(vfs_root_fs.fs_root, SHELL_PATH, &file) != 0) {
+        return NULL;
+    }
+
+    // read the whole binary into memory our processes can reach
+    char *shell = buddy_obj_alloc(file->vn_len);
+    if (shell == NULL) {
+        return NULL;
+    }
+    if (file->vn_ops->read(file, 0, shell, file->vn_len) != 0) {
+        buddy_obj_free(file->vn_len, shell);
+        return NULL;
+    }
+
+    // Note: I kept running into segfaults because jumping to main in the copied
+    // bytes crashed at the first libc call (memset@plt): nothing had filled in
+    // libc's addresses, which Linux's loader normally does. and i had a fixed address
+    // had to look online for ways to solve this and dlopen seemed to be a solution
+
+    // hand those bytes to Linux's loader: it only loads from a real file,
+    // so save them to one first
+    FILE *out = fopen(SHELL_TMP_FILE, "wb");
+    if (out == NULL) {
+        buddy_obj_free(file->vn_len, shell);
+        return NULL;
+    }
+    fwrite(shell, 1, file->vn_len, out);
+    fclose(out);
+    buddy_obj_free(file->vn_len, shell);
+
+    // load the shell into our memory and find its main by name
+    void *handle = dlopen(SHELL_TMP_FILE, RTLD_NOW);
+    if (handle == NULL) {
+        fprintf(stderr, "dlopen: %s\n", dlerror());
+        return NULL;
+    }
+    kthread_func_t shell_main = (kthread_func_t) dlsym(handle, "main");
+    return shell_main;
 }

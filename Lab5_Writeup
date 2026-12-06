@@ -1,0 +1,62 @@
+HW5 Integration Log
+
+How to build and run:
+  cd shell && make shell && cd ..
+  make all loadshell shelltest && make fs && ./bin/load_shell && ./bin/shell_test
+
+December 5: Merging the labs into proc-stencil
+- used proc-stencil as the base repo
+- picked the most complete version of each file:
+  - mem.c/mem.h from mm (reads mem_size from config.cfg, needed by buddy)
+  - slab + buddy allocator from mm
+  - disk.c/disk.h + all FS files (svfs, vnode, mobj, namev, fs-maker) from fs_maker
+  - list.c, spinlock.c kept from proc (had NULL checks / correct unlock)
+  - merged util/string from all 3 labs, used standard C signatures
+- found mm's memset never wrote memory (p = byte), fixed it
+- tested: boot_test, fork_test, multithread_test all pass after the merge
+
+December 5: Integration bugs
+- tests had to call buddy_init instead of slab_init, or every page_alloc_n crashed
+- slab_obj_alloc kept bumping free_ptr into buddy's pages -> switched proc, kthread
+  and svfs vnodes to buddy_obj_alloc/buddy_obj_free
+- fork_test crashed in printf: new thread stacks weren't 16-byte aligned (x86-64 ABI),
+  fixed in context_setup
+- mem_size 1MB ran out of memory in fork_test (NULL stacks) -> 1GB
+- added -fcommon (globals in headers) and -fno-pie -no-pie (context.c assembly)
+- tests used malloc/strcmp with no declaration
+
+December 5: Fixing the shell
+- exit check was strncmp(...) == 1, should be == 0
+- Ctrl-D segfaulted (fgets returned NULL)
+- realloc had no room for '\0', strncat appended to uninitialized memory
+- old bin/shell was built on my Mac because for the first assingment I didnt have VM setup, rebuilt on the VM
+- tested - ran commands, empty lines, long lines, exit, Ctrl-D
+
+December 5: Loading shell onto file system disk (test/load_shell.c)
+- revisited FS host->fs test, used the same structure
+- mknod creates /shell in the root directory, write copies the binary, mobj_flush saves it
+- on disk: root dir entry "shell" -> inode 2, data in blocks 34+
+- found where main is: objdump address -> byte offset in file -> file block -> disk block
+  through the inode's direct blocks (first build: main = disk block 35, offset 871)
+- tested: fresh mount, namev_open("/shell"), every byte matches the original;
+  read block 35 directly and compared main's bytes
+
+December 5: Executing the shell binary (proc_shell_start, test/shell_test.c)
+- shell_test.c based on boot_test.c, added svfs_init to init list
+- shell has to be in memory before kthread_create, so start_initproc calls
+  proc_shell_start first, then makes init's thread with the shell's main
+- bootstrap stack was 1 page; FS puts 4KB buffers on the stack -> overflow crashed
+  svfs_lookup, gave it a full-size stack
+- jumping to main in the buffer: "PC is at a non-executable region" -> used mprotect
+- then main ran but crashed at first libc call (memset@plt): it jumps through the GOT,
+  which only Linux's loader fills in; shell was also built for 0x400000 where the
+  kernel already lives
+
+December 5: Fix with dlopen
+- looked online for a solution: rebuilt shell as a shared library (-fPIC -shared,
+  instead of the handout's -fno-pie -no-pie)
+- proc_shell_start still reads /shell from our disk with namev_open + read, saves it to
+  /tmp/shell_from_disk.so, then dlopen loads it (fills in libc addresses) and
+  dlsym(handle, "main") gives the pointer for kthread_create
+- tested: init boots, mounts the disk, loads /shell, shows "> ", ran /bin/echo and
+  /bin/ls, and exit and it all worked!!

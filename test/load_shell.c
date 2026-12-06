@@ -8,7 +8,7 @@
 #include "sys/disk/disk.h"
 
 #define MAX_BYTES (64 * 1024)
-#define HOST_FILE "../os_shell/shell-stencil/bin/shell"
+#define HOST_FILE "shell/bin/shell"
 
 // from: objdump -d bin/shell | grep "<main>:"
 #define MAIN_ADDR 0x1985
